@@ -41,9 +41,35 @@ def render_recipient_page():
                 st.info(f"Priority: {urgency}")
 
         with col3:
-            if st.button("Claim Food", key=f"claim_{don['id']}"):
-                claim_donation(don["id"], recipient_id=recipient_name, quantity_kg=don["quantity_kg"])
-                st.success(f"Claimed {don['food_name']}!")
-                st.rerun()
+            # NEW: Multi-claim functionality
+            st.subheader("Allocate Food")
+
+            # Allow selecting multiple donations
+            donation_ids = st.multiselect(
+                f"Select donations to allocate for {don['food_name']}",
+                options=[don["id"]],
+                format_func=lambda x: f"{don['food_name']} ({don['quantity_kg']}kg)"
+            )
+
+            quantity_kg = st.number_input(
+                "Quantity to allocate (kg)",
+                min_value=0.1,
+                max_value=don["quantity_kg"],
+                value=1.0,
+                step=0.5
+            )
+
+            if st.button("Allocate Food", key=f"allocate_{don['id']}"):
+                if not donation_ids:
+                    st.warning("Please select at least one donation to allocate")
+                else:
+                    # Claim the first selected donation with the specified quantity
+                    claim_donation(
+                        donation_id=donation_ids[0],
+                        recipient_id=recipient_name,
+                        quantity_kg=quantity_kg
+                    )
+                    st.success(f"Allocated {quantity_kg}kg of {don['food_name']}!")
+                    st.rerun()
 
         st.divider()

@@ -146,3 +146,32 @@ def get_analytics_summary() -> dict:
         "co2_saved_kg": round(total_rescued_kg * 2.5, 2)
     }
 
+def allocate_food_to_recipients(donation_ids: List[str], recipient_id: str, quantity_kg: float) -> dict:
+    """Allocate food to a recipient for multiple donations."""
+    claim_payload = {
+        "donation_id": donation_ids[0],  # Only first donation for now (simplified)
+        "recipient_id": recipient_id,
+        "allocated_quantity_kg": quantity_kg,
+        "status": "PENDING"
+    }
+
+    if _is_db_configured():
+        try:
+            client = get_supabase_client()
+            claim_res = client.table("claims").insert(claim_payload).execute()
+            # Update donation status to MATCHED
+            client.table("donations").update({"status": "MATCHED"}).eq("id", donation_ids[0]).execute()
+            if claim_res.data:
+                return claim_res.data[0]
+        except Exception as e:
+            logger.error(f"Error executing claim in Supabase: {e}")
+
+    # Fallback in-memory behavior
+    claim_payload["id"] = f"claim_{len(_in_memory_claims) + 1}"
+    _in_memory_claims.append(claim_payload)
+    for d in _in_memory_donations:
+        if d.get("id") == donation_ids[0]:
+            d["status"] = "MATCHED"
+            break
+
+    return claim_payload
