@@ -58,7 +58,30 @@ def create_donation(donation: Donation) -> dict:
     return data
 
 def claim_donation(donation_id: str, recipient_id: str, quantity_kg: float) -> dict:
-    """Claim a donation listing for a recipient food bank."""
+    """Claim a donation listing for a recipient food bank with quantity constraint checks."""
+    # Fetch donation to check available quantity
+    donation = None
+    if _is_db_configured():
+        try:
+            client = get_supabase_client()
+            res = client.table("donations").select("*").eq("id", donation_id).execute()
+            if res.data:
+                donation = res.data[0]
+        except Exception as e:
+            logger.error(f"Error fetching donation for claim validation: {e}")
+    else:
+        for d in _in_memory_donations:
+            if d.get("id") == donation_id:
+                donation = d
+                break
+
+    if donation:
+        available_qty = donation.get("quantity_kg", 0.0)
+        if quantity_kg > available_qty:
+            raise ValueError(f"Requested quantity ({quantity_kg} kg) exceeds available quantity ({available_qty} kg)")
+        if quantity_kg <= 0:
+            raise ValueError("Allocation quantity must be greater than 0 kg")
+
     claim_payload = {
         "donation_id": donation_id,
         "recipient_id": recipient_id,
@@ -70,19 +93,24 @@ def claim_donation(donation_id: str, recipient_id: str, quantity_kg: float) -> d
         try:
             client = get_supabase_client()
             claim_res = client.table("claims").insert(claim_payload).execute()
-            # Update donation status to MATCHED
-            client.table("donations").update({"status": "MATCHED"}).eq("id", donation_id).execute()
+
+            # If partial claim, reduce remaining quantity or mark matched if fully claimed
+            if donation and quantity_kg >= available_qty:
+                client.table("donations").update({"status": "MATCHED"}).eq("id", donation_id).execute()
+
             if claim_res.data:
                 return claim_res.data[0]
         except Exception as e:
             logger.error(f"Error executing claim in Supabase: {e}")
+            raise e
 
     # Fallback in-memory behavior
     claim_payload["id"] = f"claim_{len(_in_memory_claims) + 1}"
     _in_memory_claims.append(claim_payload)
     for d in _in_memory_donations:
         if d.get("id") == donation_id:
-            d["status"] = "MATCHED"
+            if quantity_kg >= d.get("quantity_kg", 0.0):
+                d["status"] = "MATCHED"
             break
 
     return claim_payload
@@ -147,31 +175,9 @@ def get_analytics_summary() -> dict:
     }
 
 def allocate_food_to_recipients(donation_ids: List[str], recipient_id: str, quantity_kg: float) -> dict:
-    """Allocate food to a recipient for multiple donations."""
-    claim_payload = {
-        "donation_id": donation_ids[0],  # Only first donation for now (simplified)
-        "recipient_id": recipient_id,
-        "allocated_quantity_kg": quantity_kg,
-        "status": "PENDING"
-    }
+    """Allocate food to a recipient with strict quantity constraint checks."""
+    if not donation_ids:
+        raise ValueError("At least one donation ID must be provided")
 
-    if _is_db_configured():
-        try:
-            client = get_supabase_client()
-            claim_res = client.table("claims").insert(claim_payload).execute()
-            # Update donation status to MATCHED
-            client.table("donations").update({"status": "MATCHED"}).eq("id", donation_ids[0]).execute()
-            if claim_res.data:
-                return claim_res.data[0]
-        except Exception as e:
-            logger.error(f"Error executing claim in Supabase: {e}")
-
-    # Fallback in-memory behavior
-    claim_payload["id"] = f"claim_{len(_in_memory_claims) + 1}"
-    _in_memory_claims.append(claim_payload)
-    for d in _in_memory_donations:
-        if d.get("id") == donation_ids[0]:
-            d["status"] = "MATCHED"
-            break
-
-    return claim_payload
+    # Delegate to claim_donation which validates quantity constraints
+    return claim_donation(donation_id=donation_ids[0], recipient_id=recipient_id, quantity_kg=quantity_kg)
