@@ -12,7 +12,7 @@ def render_donor_page():
         st.subheader("List New Food Item")
         with st.form("donor_form"):
             food_name = st.text_input("Food Item Name", placeholder="e.g. Fresh Baguettes, Salad Boxes")
-            category = st.selectbox("Food Category", ["Prepared Meal", "Fresh Produce", "Bakery", "Dairy & Packaged"])
+            category = st.selectbox("Food Category", ["Prepared", "Produce", "Bakery", "Dairy", "Other"])
             quantity_kg = st.number_input("Quantity (kg)", min_value=1.0, value=10.0, step=0.5)
 
             expiry_date = st.date_input("Expiry Date", value=datetime.now().date())
