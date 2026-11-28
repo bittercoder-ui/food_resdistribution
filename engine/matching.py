@@ -1,13 +1,19 @@
-from backend.services import get_all_donations
+from backend.services import get_all_donations, get_user
 from engine.urgency import compute_urgency_score
 from utils.geo import haversine_distance
 
 def get_ranked_matches_for_recipient(recipient_id: str) -> list:
-    """Mock ranking engine."""
+    """Rank available donations by distance and urgency for a recipient."""
     all_donations = get_all_donations(status_filter="AVAILABLE")
 
-    # Mock location for recipient
-    rec_lat, rec_lon = 3.14, 101.69
+    # Look up the recipient's real location from the database
+    recipient = get_user(recipient_id)
+    if recipient:
+        rec_lat = recipient["latitude"]
+        rec_lon = recipient["longitude"]
+    else:
+        # Fallback to city center if recipient not found
+        rec_lat, rec_lon = 3.1390, 101.6869
 
     results = []
     for d in all_donations:
