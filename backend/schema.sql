@@ -43,5 +43,6 @@ CREATE TABLE IF NOT EXISTS routes (
     driver_id UUID REFERENCES users(id),
     waypoint_order JSONB NOT NULL,
     estimated_distance_km DOUBLE PRECISION,
+    route_payload JSONB,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );

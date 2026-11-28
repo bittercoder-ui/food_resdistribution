@@ -1,7 +1,10 @@
 import streamlit as st
+import logging
 from datetime import datetime, timedelta
 from backend.models import Donation
 from backend.services import create_donation, get_all_donations
+
+logger = logging.getLogger(__name__)
 
 def render_donor_page():
     st.header("🏪 Donor Portal - Surplus Food Listing")
@@ -27,19 +30,25 @@ def render_donor_page():
             submitted = st.form_submit_button("Publish Surplus Listing")
 
             if submitted:
-                exp_datetime = datetime.combine(expiry_date, expiry_time)
-                new_item = Donation(
-                    food_name=food_name if food_name else "Surplus Food",
-                    food_category=category,
-                    quantity_kg=quantity_kg,
-                    expiry_time=exp_datetime,
-                    storage_type=storage_type,
-                    latitude=lat,
-                    longitude=lon,
-                    status="AVAILABLE"
-                )
-                create_donation(new_item)
-                st.success(f"Successfully published listing: '{new_item.food_name}' ({quantity_kg} kg)!")
+                try:
+                    exp_datetime = datetime.combine(expiry_date, expiry_time)
+                    new_item = Donation(
+                        food_name=food_name if food_name else "Surplus Food",
+                        food_category=category,
+                        quantity_kg=quantity_kg,
+                        expiry_time=exp_datetime,
+                        storage_type=storage_type,
+                        latitude=lat,
+                        longitude=lon,
+                        status="AVAILABLE"
+                    )
+                    create_donation(new_item)
+                    st.success(f"Successfully published listing: '{new_item.food_name}' ({quantity_kg} kg)!")
+                except ValueError as e:
+                    st.error(f"Validation error: {str(e)}")
+                except Exception as e:
+                    st.error(f"Failed to publish listing: {str(e)}")
+                    logger.error(f"Donor form submission failed: {e}")
 
     with col2:
         st.subheader("Your Active Listings")
