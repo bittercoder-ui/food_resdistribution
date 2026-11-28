@@ -1,46 +1,100 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator, EmailStr
 from typing import Optional, List
-from datetime import datetime
+from datetime import datetime, timezone
 
 class User(BaseModel):
     id: Optional[str] = None
-    name: str
-    role: str  # DONOR, RECIPIENT, LOGISTICS
+    name: str = Field(..., min_length=1, description="User or organization name")
+    role: str = Field(..., description="Role must be DONOR, RECIPIENT, or LOGISTICS")
     address: Optional[str] = None
-    latitude: float
-    longitude: float
+    latitude: float = Field(..., ge=-90.0, le=90.0)
+    longitude: float = Field(..., ge=-180.0, le=180.0)
     contact_email: Optional[str] = None
+
+    @field_validator("role")
+    @classmethod
+    def validate_role(cls, v: str) -> str:
+        valid_roles = {"DONOR", "RECIPIENT", "LOGISTICS"}
+        v_upper = v.upper()
+        if v_upper not in valid_roles:
+            raise ValueError(f"Role must be one of {valid_roles}")
+        return v_upper
 
 class Donation(BaseModel):
     id: Optional[str] = None
     donor_id: Optional[str] = None
     donor_name: Optional[str] = "Donor Partner"
-    food_name: str
-    food_category: str  # Prepared, Produce, Bakery, Dairy
-    quantity_kg: float
+    food_name: str = Field(..., min_length=1)
+    food_category: str = Field(..., description="Category like Prepared, Produce, Bakery, Dairy")
+    quantity_kg: float = Field(..., gt=0.0, description="Quantity in kg must be greater than 0")
     expiry_time: datetime
-    storage_type: str = "Room Temp"  # Room Temp, Refrigerated, Frozen
-    latitude: float
-    longitude: float
-    status: str = "AVAILABLE"  # AVAILABLE, MATCHED, IN_TRANSIT, DELIVERED, EXPIRED
+    storage_type: str = Field("Room Temp", description="Room Temp, Refrigerated, or Frozen")
+    latitude: float = Field(..., ge=-90.0, le=90.0)
+    longitude: float = Field(..., ge=-180.0, le=180.0)
+    status: str = Field("AVAILABLE", description="AVAILABLE, MATCHED, IN_TRANSIT, DELIVERED, EXPIRED")
+
+    @field_validator("expiry_time")
+    @classmethod
+    def validate_expiry(cls, v: datetime) -> datetime:
+        # If the datetime is naive (no timezone), compare to datetime.now()
+        # If it has a timezone, compare to datetime.now() with that same timezone
+        now = datetime.now(v.tzinfo) if v.tzinfo else datetime.now()
+        if v < now:
+            raise ValueError("Expiry time must be in the future")
+        return v
+
+    @field_validator("food_category")
+    @classmethod
+    def validate_category(cls, v: str) -> str:
+        valid_cats = {"Prepared", "Produce", "Bakery", "Dairy", "Other"}
+        if v not in valid_cats:
+            raise ValueError(f"Category must be one of {valid_cats}")
+        return v
+
+    @field_validator("storage_type")
+    @classmethod
+    def validate_storage(cls, v: str) -> str:
+        valid_types = {"Room Temp", "Refrigerated", "Frozen"}
+        if v not in valid_types:
+            raise ValueError(f"Storage type must be one of {valid_types}")
+        return v
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, v: str) -> str:
+        valid_statuses = {"AVAILABLE", "MATCHED", "IN_TRANSIT", "DELIVERED", "EXPIRED"}
+        v_upper = v.upper()
+        if v_upper not in valid_statuses:
+            raise ValueError(f"Status must be one of {valid_statuses}")
+        return v_upper
 
 class Claim(BaseModel):
     id: Optional[str] = None
     donation_id: str
     recipient_id: str
-    allocated_quantity_kg: float
-    status: str = "PENDING"  # PENDING, IN_TRANSIT, COMPLETED
+    allocated_quantity_kg: float = Field(..., gt=0.0)
+    status: str = Field("PENDING", description="PENDING, IN_TRANSIT, COMPLETED")
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, v: str) -> str:
+        valid_statuses = {"PENDING", "IN_TRANSIT", "COMPLETED"}
+        v_upper = v.upper()
+        if v_upper not in valid_statuses:
+            raise ValueError(f"Status must be one of {valid_statuses}")
+        return v_upper
 
 class MatchRecommendation(BaseModel):
     donation: Donation
     recipient_id: str
-    match_score: float  # 0.0 - 1.0 (0% - 100%)
-    urgency_level: str  # CRITICAL, HIGH, MEDIUM, LOW
-    distance_km: float
+    match_score: float = Field(..., ge=0.0, le=1.0)
+    urgency_level: str
+    distance_km: float = Field(..., ge=0.0)
 
 class RoutePlan(BaseModel):
     driver_id: Optional[str] = "DRIVER_01"
     waypoint_order: List[str]
-    total_distance_km: float
-    total_time_minutes: float
+    total_distance_km: float = Field(..., ge=0.0)
+    total_time_minutes: float = Field(..., ge=0.0)
     stops: List[dict]
+
